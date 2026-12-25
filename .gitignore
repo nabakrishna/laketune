@@ -1,0 +1,27 @@
+mkdir -p ~/laketune && cd ~/laketune
+mkdir -p infra/{postgres,polaris,seaweedfs,toxiproxy,grafana/provisioning/datasources,grafana/provisioning/dashboards,grafana/dashboards} src/laketune/{ingestion,collector,decision,executor,benchmark,flows} spark_jobs tests/{unit,chaos} .github/workflows
+cat <<'EOF' > .gitignore
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+postgres_data/
+seaweedfs_data/
+grafana_data/
+spark-warehouse/
+logs/
+*.log
+*.jar
+.DS_Store
+.vscode/
+.idea/
+EOF
+pwd && ls -la
