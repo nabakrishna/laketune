@@ -84,6 +84,9 @@ services:
       QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       JAVA_OPTS: -Xmx512m
       polaris.realm-context.realms: ${POLARIS_REALM}
+      AWS_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY}
+      AWS_REGION: us-east-1
     ports:
       - "8181:8181"
       - "8182:8182"
