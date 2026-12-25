@@ -1,0 +1,208 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE TABLE managed_tables (
+    table_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    catalog_name VARCHAR(64) NOT NULL,
+    namespace_name VARCHAR(128) NOT NULL,
+    table_name VARCHAR(128) NOT NULL,
+    iceberg_format_version SMALLINT NOT NULL DEFAULT 2 CHECK (iceberg_format_version IN (1, 2, 3)),
+    expected_storage_prefix TEXT NOT NULL DEFAULT 's3://laketune-warehouse/',
+    target_file_size_bytes BIGINT NOT NULL DEFAULT 134217728 CHECK (target_file_size_bytes > 0),
+    small_file_threshold_bytes BIGINT NOT NULL DEFAULT 33554432 CHECK (small_file_threshold_bytes > 0),
+    min_files_to_compact INTEGER NOT NULL DEFAULT 10 CHECK (min_files_to_compact >= 2),
+    compact_roi_threshold NUMERIC(6,4) NOT NULL DEFAULT 0.5500 CHECK (compact_roi_threshold BETWEEN 0 AND 1),
+    snapshot_retention_hours INTEGER NOT NULL DEFAULT 24 CHECK (snapshot_retention_hours >= 1),
+    retain_last_snapshots INTEGER NOT NULL DEFAULT 5 CHECK (retain_last_snapshots >= 1),
+    orphan_grace_hours INTEGER NOT NULL DEFAULT 72 CHECK (orphan_grace_hours >= 1),
+    max_orphan_delete_ratio NUMERIC(5,4) NOT NULL DEFAULT 0.1500 CHECK (max_orphan_delete_ratio BETWEEN 0 AND 1),
+    writer_cooldown_seconds INTEGER NOT NULL DEFAULT 300 CHECK (writer_cooldown_seconds >= 0),
+    cooldown_after_compact_seconds INTEGER NOT NULL DEFAULT 3600 CHECK (cooldown_after_compact_seconds >= 0),
+    max_rewrite_bytes_per_run BIGINT NOT NULL DEFAULT 4294967296 CHECK (max_rewrite_bytes_per_run > 0),
+    max_daily_rewrite_bytes BIGINT NOT NULL DEFAULT 17179869184 CHECK (max_daily_rewrite_bytes > 0),
+    wa_circuit_breaker_limit NUMERIC(6,2) NOT NULL DEFAULT 3.00 CHECK (wa_circuit_breaker_limit > 0),
+    dominant_filter_columns JSONB NOT NULL DEFAULT '[]'::jsonb,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (catalog_name, namespace_name, table_name)
+);
+
+CREATE TABLE cost_model_assumptions (
+    model_version VARCHAR(32) PRIMARY KEY,
+    provider_label VARCHAR(64) NOT NULL,
+    region_label VARCHAR(64) NOT NULL,
+    storage_usd_per_gb_month NUMERIC(10,6) NOT NULL CHECK (storage_usd_per_gb_month >= 0),
+    list_usd_per_1000 NUMERIC(10,6) NOT NULL CHECK (list_usd_per_1000 >= 0),
+    get_usd_per_1000 NUMERIC(10,6) NOT NULL CHECK (get_usd_per_1000 >= 0),
+    put_usd_per_1000 NUMERIC(10,6) NOT NULL CHECK (put_usd_per_1000 >= 0),
+    head_usd_per_1000 NUMERIC(10,6) NOT NULL CHECK (head_usd_per_1000 >= 0),
+    compute_usd_per_gb_rewritten NUMERIC(10,6) NOT NULL CHECK (compute_usd_per_gb_rewritten >= 0),
+    simulated_ttfb_ms_per_get NUMERIC(8,2) NOT NULL DEFAULT 25.00 CHECK (simulated_ttfb_ms_per_get >= 0),
+    effective_from DATE NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE partition_health_snapshots (
+    snapshot_record_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    table_id UUID NOT NULL REFERENCES managed_tables(table_id) ON DELETE CASCADE,
+    iceberg_snapshot_id BIGINT NOT NULL,
+    partition_key TEXT NOT NULL,
+    partition_spec_id INTEGER NOT NULL DEFAULT 0,
+    collected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    data_file_count INTEGER NOT NULL CHECK (data_file_count >= 0),
+    small_file_count INTEGER NOT NULL CHECK (small_file_count >= 0),
+    total_data_bytes BIGINT NOT NULL CHECK (total_data_bytes >= 0),
+    avg_file_size_bytes BIGINT NOT NULL CHECK (avg_file_size_bytes >= 0),
+    p50_file_size_bytes BIGINT NOT NULL CHECK (p50_file_size_bytes >= 0),
+    p90_file_size_bytes BIGINT NOT NULL CHECK (p90_file_size_bytes >= 0),
+    delete_file_count INTEGER NOT NULL DEFAULT 0 CHECK (delete_file_count >= 0),
+    pos_delete_file_count INTEGER NOT NULL DEFAULT 0 CHECK (pos_delete_file_count >= 0),
+    eq_delete_file_count INTEGER NOT NULL DEFAULT 0 CHECK (eq_delete_file_count >= 0),
+    total_delete_bytes BIGINT NOT NULL DEFAULT 0 CHECK (total_delete_bytes >= 0),
+    manifest_file_count INTEGER NOT NULL DEFAULT 0 CHECK (manifest_file_count >= 0),
+    manifest_depth INTEGER NOT NULL DEFAULT 0 CHECK (manifest_depth >= 0),
+    metadata_json_count INTEGER NOT NULL DEFAULT 0 CHECK (metadata_json_count >= 0),
+    live_snapshot_count INTEGER NOT NULL DEFAULT 0 CHECK (live_snapshot_count >= 0),
+    pinned_ref_count INTEGER NOT NULL DEFAULT 0 CHECK (pinned_ref_count >= 0),
+    puffin_file_count INTEGER NOT NULL DEFAULT 0 CHECK (puffin_file_count >= 0),
+    stats_staleness_hours NUMERIC(8,2),
+    avg_files_pruned_ratio NUMERIC(6,4) CHECK (avg_files_pruned_ratio BETWEEN 0 AND 1),
+    seconds_since_last_write INTEGER CHECK (seconds_since_last_write >= 0),
+    rolling_queries_24h INTEGER NOT NULL DEFAULT 0 CHECK (rolling_queries_24h >= 0),
+    rolling_writes_1h INTEGER NOT NULL DEFAULT 0 CHECK (rolling_writes_1h >= 0),
+    rolling_net_new_bytes_24h BIGINT NOT NULL DEFAULT 0 CHECK (rolling_net_new_bytes_24h >= 0),
+    size_histogram_json JSONB NOT NULL,
+    schema_id_set JSONB NOT NULL DEFAULT '[]'::jsonb,
+    advisor_flags_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    CHECK (small_file_count <= data_file_count)
+);
+
+CREATE TABLE optimization_decisions (
+    decision_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    snapshot_record_id UUID NOT NULL REFERENCES partition_health_snapshots(snapshot_record_id) ON DELETE CASCADE,
+    table_id UUID NOT NULL REFERENCES managed_tables(table_id) ON DELETE CASCADE,
+    partition_key TEXT NOT NULL,
+    partition_spec_id INTEGER NOT NULL DEFAULT 0,
+    cost_model_version VARCHAR(32) NOT NULL REFERENCES cost_model_assumptions(model_version),
+    policy_version VARCHAR(32) NOT NULL,
+    decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    action VARCHAR(16) NOT NULL CHECK (action IN ('COMPACT', 'SKIP', 'WAIT')),
+    strategy VARCHAR(32) CHECK (strategy IN ('BINPACK', 'SORT', 'ZORDER', 'DELETE_REWRITE', 'MANIFEST_ONLY', 'NONE')),
+    roi_score NUMERIC(6,4) NOT NULL CHECK (roi_score BETWEEN 0 AND 1),
+    small_file_pressure NUMERIC(6,4) NOT NULL CHECK (small_file_pressure BETWEEN 0 AND 1),
+    delete_bloat_score NUMERIC(6,4) NOT NULL CHECK (delete_bloat_score BETWEEN 0 AND 1),
+    manifest_bloat_score NUMERIC(6,4) NOT NULL CHECK (manifest_bloat_score BETWEEN 0 AND 1),
+    query_heat_score NUMERIC(6,4) NOT NULL CHECK (query_heat_score BETWEEN 0 AND 1),
+    churn_penalty NUMERIC(6,4) NOT NULL CHECK (churn_penalty BETWEEN 0 AND 1),
+    temp_spike_penalty NUMERIC(6,4) NOT NULL CHECK (temp_spike_penalty BETWEEN 0 AND 1),
+    estimated_rewrite_bytes BIGINT NOT NULL DEFAULT 0 CHECK (estimated_rewrite_bytes >= 0),
+    estimated_modeled_savings_usd NUMERIC(12,6) NOT NULL DEFAULT 0,
+    estimated_modeled_cost_usd NUMERIC(12,6) NOT NULL DEFAULT 0,
+    priority_score NUMERIC(8,4) NOT NULL DEFAULT 0,
+    reason_codes JSONB NOT NULL,
+    decision_inputs_json JSONB NOT NULL,
+    is_dry_run BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE maintenance_runs (
+    run_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    decision_id UUID REFERENCES optimization_decisions(decision_id) ON DELETE SET NULL,
+    table_id UUID NOT NULL REFERENCES managed_tables(table_id) ON DELETE CASCADE,
+    partition_key TEXT,
+    partition_spec_id INTEGER,
+    orchestrator_flow_run_id VARCHAR(128),
+    engine_name VARCHAR(32) NOT NULL,
+    engine_app_id VARCHAR(128),
+    phase VARCHAR(32) NOT NULL CHECK (phase IN ('PRECHECK', 'PRE_EXPIRE', 'REWRITE_DATA', 'REWRITE_DELETES', 'REWRITE_MANIFESTS', 'INTEGRITY_AUDIT', 'EXPIRE_SNAPSHOTS', 'REMOVE_ORPHANS', 'REFRESH_STATS', 'FULL_PIPELINE')),
+    status VARCHAR(16) NOT NULL CHECK (status IN ('PENDING', 'RUNNING', 'SUCCEEDED', 'PARTIAL', 'FAILED', 'ABORTED')),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ,
+    duration_ms BIGINT CHECK (duration_ms >= 0),
+    files_read INTEGER NOT NULL DEFAULT 0 CHECK (files_read >= 0),
+    files_written INTEGER NOT NULL DEFAULT 0 CHECK (files_written >= 0),
+    files_deleted INTEGER NOT NULL DEFAULT 0 CHECK (files_deleted >= 0),
+    delete_files_removed INTEGER NOT NULL DEFAULT 0 CHECK (delete_files_removed >= 0),
+    dangling_deletes_removed INTEGER NOT NULL DEFAULT 0 CHECK (dangling_deletes_removed >= 0),
+    orphan_files_candidate INTEGER NOT NULL DEFAULT 0 CHECK (orphan_files_candidate >= 0),
+    orphan_files_removed INTEGER NOT NULL DEFAULT 0 CHECK (orphan_files_removed >= 0),
+    bytes_read BIGINT NOT NULL DEFAULT 0 CHECK (bytes_read >= 0),
+    bytes_rewritten BIGINT NOT NULL DEFAULT 0 CHECK (bytes_rewritten >= 0),
+    write_amplification_ratio NUMERIC(8,4) CHECK (write_amplification_ratio >= 0),
+    peak_temp_storage_bytes BIGINT NOT NULL DEFAULT 0 CHECK (peak_temp_storage_bytes >= 0),
+    peak_rss_mb INTEGER CHECK (peak_rss_mb >= 0),
+    commits_completed INTEGER NOT NULL DEFAULT 0 CHECK (commits_completed >= 0),
+    conflict_retries INTEGER NOT NULL DEFAULT 0 CHECK (conflict_retries >= 0),
+    authority_check_passed BOOLEAN,
+    pre_snapshot_id BIGINT,
+    post_snapshot_id BIGINT,
+    error_class VARCHAR(128),
+    error_message TEXT
+);
+
+CREATE TABLE integrity_audits (
+    audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    run_id UUID NOT NULL REFERENCES maintenance_runs(run_id) ON DELETE CASCADE,
+    table_id UUID NOT NULL REFERENCES managed_tables(table_id) ON DELETE CASCADE,
+    pre_snapshot_id BIGINT NOT NULL,
+    post_snapshot_id BIGINT NOT NULL,
+    pre_row_count BIGINT NOT NULL CHECK (pre_row_count >= 0),
+    post_row_count BIGINT NOT NULL CHECK (post_row_count >= 0),
+    pre_checksum TEXT NOT NULL,
+    post_checksum TEXT NOT NULL,
+    status VARCHAR(16) NOT NULL CHECK (status IN ('PASSED', 'FAILED', 'SKIPPED')),
+    checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE query_benchmarks (
+    benchmark_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    run_id UUID NOT NULL REFERENCES maintenance_runs(run_id) ON DELETE CASCADE,
+    table_id UUID NOT NULL REFERENCES managed_tables(table_id) ON DELETE CASCADE,
+    cost_model_version VARCHAR(32) NOT NULL REFERENCES cost_model_assumptions(model_version),
+    stage VARCHAR(8) NOT NULL CHECK (stage IN ('BEFORE', 'AFTER')),
+    query_name VARCHAR(64) NOT NULL,
+    query_sql_hash VARCHAR(64) NOT NULL,
+    engine_name VARCHAR(32) NOT NULL,
+    executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    iterations INTEGER NOT NULL DEFAULT 5 CHECK (iterations >= 1),
+    warmup_iterations INTEGER NOT NULL DEFAULT 1 CHECK (warmup_iterations >= 0),
+    latency_mean_ms NUMERIC(10,3) NOT NULL CHECK (latency_mean_ms >= 0),
+    latency_p50_ms NUMERIC(10,3) NOT NULL CHECK (latency_p50_ms >= 0),
+    latency_p95_ms NUMERIC(10,3) NOT NULL CHECK (latency_p95_ms >= 0),
+    rows_returned BIGINT NOT NULL CHECK (rows_returned >= 0),
+    files_scanned INTEGER NOT NULL CHECK (files_scanned >= 0),
+    files_pruned INTEGER NOT NULL DEFAULT 0 CHECK (files_pruned >= 0),
+    bytes_read BIGINT NOT NULL CHECK (bytes_read >= 0),
+    delete_files_scanned INTEGER NOT NULL DEFAULT 0 CHECK (delete_files_scanned >= 0),
+    observed_s3_list_calls INTEGER NOT NULL DEFAULT 0 CHECK (observed_s3_list_calls >= 0),
+    observed_s3_get_calls INTEGER NOT NULL DEFAULT 0 CHECK (observed_s3_get_calls >= 0),
+    observed_s3_head_calls INTEGER NOT NULL DEFAULT 0 CHECK (observed_s3_head_calls >= 0),
+    modeled_cloud_api_cost_usd NUMERIC(12,6) NOT NULL DEFAULT 0,
+    modeled_ttfb_penalty_ms NUMERIC(10,2) NOT NULL DEFAULT 0,
+    measurement_source VARCHAR(32) NOT NULL DEFAULT 'MEASURED_LOCAL_DUCKDB' CHECK (measurement_source IN ('MEASURED_LOCAL_DUCKDB', 'MEASURED_LOCAL_SPARK', 'EMULATED_TTFB_LOCAL')),
+    UNIQUE (run_id, stage, query_name, measurement_source)
+);
+
+CREATE VIEW v_benchmark_deltas AS
+SELECT
+    b.run_id,
+    b.table_id,
+    b.query_name,
+    b.measurement_source,
+    b.latency_p50_ms AS before_p50_ms,
+    a.latency_p50_ms AS after_p50_ms,
+    ROUND(((b.latency_p50_ms - a.latency_p50_ms) / NULLIF(b.latency_p50_ms, 0)) * 100.0, 2) AS p50_improvement_pct,
+    b.files_scanned AS before_files_scanned,
+    a.files_scanned AS after_files_scanned,
+    b.bytes_read AS before_bytes_read,
+    a.bytes_read AS after_bytes_read,
+    b.modeled_cloud_api_cost_usd AS before_modeled_api_usd,
+    a.modeled_cloud_api_cost_usd AS after_modeled_api_usd,
+    a.executed_at AS after_executed_at
+FROM query_benchmarks b
+JOIN query_benchmarks a
+    ON b.run_id = a.run_id
+   AND b.query_name = a.query_name
+   AND b.measurement_source = a.measurement_source
+   AND b.stage = 'BEFORE'
+   AND a.stage = 'AFTER';
