@@ -24,4 +24,6 @@ logs/
 .vscode/
 .idea/
 EOF
-pwd && ls -la
+pwd && ls -lainfra/seaweedfs/s3-config.json
+
+infra/seaweedfs/s3-config.json
