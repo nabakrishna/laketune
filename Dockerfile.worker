@@ -3,6 +3,8 @@ WORKDIR /app
 COPY pyproject.toml .
 RUN pip install --no-cache-dir .
 RUN pip install --no-cache-dir "pyiceberg-core>=0.10.1,<0.11.0"
+RUN pip install --no-cache-dir pytest pytest-cov
 COPY src/ ./src/
+COPY tests/ ./tests/
 ENV PYTHONPATH=/app/src
 CMD ["python", "-m", "laketune.cli"]
