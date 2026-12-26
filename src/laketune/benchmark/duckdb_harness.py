@@ -4,6 +4,8 @@ import os
 import statistics
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import duckdb
@@ -39,6 +41,40 @@ def _ensure_extension(con, name):
         con.execute(f"INSTALL {name}")
     if row is None or not row[1]:
         con.execute(f"LOAD {name}")
+
+
+def _ensure_toxiproxy_toxic(settings):
+    toxics_url = f"http://{settings.toxiproxy_host}:{settings.toxiproxy_api_port}/proxies/seaweedfs_s3_ttfb/toxics"
+    try:
+        with urllib.request.urlopen(toxics_url, timeout=5) as resp:
+            existing = json.loads(resp.read())
+    except Exception as exc:
+        raise RuntimeError(f"could not reach Toxiproxy API at {toxics_url}: {exc}") from exc
+
+    if any(t.get("name") == "ttfb_latency" for t in existing):
+        return
+
+    payload = json.dumps({
+        "name": "ttfb_latency",
+        "type": "latency",
+        "stream": "downstream",
+        "toxicity": 1.0,
+        "attributes": {"latency": 25, "jitter": 0},
+    }).encode()
+    req = urllib.request.Request(
+        toxics_url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            resp.read()
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"failed to register ttfb_latency toxic: HTTP {exc.code} {body}") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f"failed to register ttfb_latency toxic: {exc}") from exc
 
 
 def _connect(settings, use_toxiproxy=False):
@@ -196,6 +232,8 @@ def run_benchmark_suite(
     snapshot_id=None,
 ):
     settings = load_settings()
+    if use_toxiproxy:
+        _ensure_toxiproxy_toxic(settings)
     con = _connect(settings, use_toxiproxy=use_toxiproxy)
     statements = _load_queries(namespace, table_name, snapshot_id=snapshot_id)
     measurement_source = "EMULATED_TTFB_LOCAL" if use_toxiproxy else "MEASURED_LOCAL_DUCKDB"
