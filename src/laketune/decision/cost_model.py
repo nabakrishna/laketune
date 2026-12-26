@@ -37,3 +37,14 @@ def estimate_rewrite_cost_usd(estimated_rewrite_bytes, model):
 def estimate_monthly_storage_savings_usd(bytes_reclaimed, model):
     gb = bytes_reclaimed / (1024 ** 3)
     return round(gb * float(model["storage_usd_per_gb_month"]), 6)
+
+
+def estimate_query_api_cost_usd(list_calls, get_calls, head_calls, model):
+    list_cost = (list_calls / 1000.0) * float(model["list_usd_per_1000"])
+    get_cost = (get_calls / 1000.0) * float(model["get_usd_per_1000"])
+    head_cost = (head_calls / 1000.0) * float(model["head_usd_per_1000"])
+    return round(list_cost + get_cost + head_cost, 6)
+
+
+def estimate_ttfb_penalty_ms(get_calls, head_calls, model):
+    return round((get_calls + head_calls) * float(model["simulated_ttfb_ms_per_get"]), 2)
