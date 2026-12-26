@@ -134,6 +134,12 @@ services:
         condition: service_healthy
     env_file:
       - .env
+    environment:
+      LAKETUNE_PROJECT_DIR: /app/project
+      COMPOSE_PROJECT_NAME: laketune
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/app/project:ro
     mem_limit: 1536m
 
   grafana:
