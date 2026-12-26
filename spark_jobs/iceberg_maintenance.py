@@ -131,6 +131,7 @@ def main():
     overall_error_message = None
     exit_code = 0
     current_run_id = None
+    post_snapshot_id = None
 
     try:
         current_run_id = insert_run(conn, table_id, "REWRITE_DATA", "RUNNING", pre_snapshot_id=pre_snapshot_id)
@@ -180,6 +181,8 @@ def main():
         post_df = spark.table(full_table)
         post_count = post_df.count()
         post_checksum = str(post_df.selectExpr("sum(hash(*)) as checksum").collect()[0]["checksum"])
+
+        update_run(conn, manifests_run_id, post_snapshot_id=post_snapshot_id)
 
         audit_status = "PASSED" if pre_count == post_count and pre_checksum == post_checksum else "FAILED"
         with conn.cursor() as cur:
@@ -312,6 +315,7 @@ def main():
             "FULL_PIPELINE",
             overall_status,
             pre_snapshot_id=pre_snapshot_id,
+            post_snapshot_id=post_snapshot_id,
             error_class=overall_error_class,
             error_message=overall_error_message,
             finished_at=datetime.now(timezone.utc),
