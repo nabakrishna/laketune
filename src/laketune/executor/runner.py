@@ -9,6 +9,7 @@ from laketune.config import load_settings
 from laketune.db import fetch_all, fetch_one
 from laketune.decision import circuit_breaker, cost_model, roi_engine
 from laketune.executor import authority_check, disk_guard, locks
+from laketune.benchmark.duckdb_harness import run_benchmark_suite
 from laketune.ingestion.generator import _load_catalog
 
 SPARK_ENV_PASSTHROUGH = [
@@ -237,13 +238,18 @@ def run_for_table(namespace, table_name, catalog_name="polaris"):
         if not acquired:
             return {"table_id": str(table_id), "decisions": decisions, "executed": False, "reason": "LOCK_CONTENDED"}
 
-        _insert_run_row(
+        pipeline_run_id = _insert_run_row(
             table_id,
             "PRECHECK",
             "SUCCEEDED",
             pre_snapshot_id=pre_snapshot_id,
             finished_at=datetime.now(timezone.utc),
         )
+
+        try:
+            run_benchmark_suite(namespace, table_name, pipeline_run_id, "BEFORE", catalog_name=catalog_name)
+        except Exception as exc:
+            print(f"BEFORE benchmark suite failed (continuing): {exc}", file=sys.stderr)
 
         project_dir = os.environ.get("LAKETUNE_PROJECT_DIR", "/app/project")
         compose_file = f"{project_dir}/docker-compose.yml"
@@ -309,11 +315,18 @@ def run_for_table(namespace, table_name, catalog_name="polaris"):
 
         status = "SUCCEEDED" if result.returncode == 0 else "FAILED"
 
+        if status == "SUCCEEDED":
+            try:
+                run_benchmark_suite(namespace, table_name, pipeline_run_id, "AFTER", catalog_name=catalog_name)
+            except Exception as exc:
+                print(f"AFTER benchmark suite failed (non-fatal): {exc}", file=sys.stderr)
+
         return {
             "table_id": str(table_id),
             "decisions": decisions,
             "executed": True,
             "status": status,
+            "run_id": str(pipeline_run_id),
             "spark_returncode": result.returncode,
             "spark_stdout_tail": _tail_text(result.stdout),
             "spark_stderr_tail": _tail_text(result.stderr),
