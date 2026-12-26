@@ -8,4 +8,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY src/ ./src/
 COPY tests/ ./tests/
 ENV PYTHONPATH=/app/src
-CMD ["python", "-m", "laketune.cli"]
+CMD ["python", "-c", "import time\nwhile True:\n    time.sleep(3600)"]
