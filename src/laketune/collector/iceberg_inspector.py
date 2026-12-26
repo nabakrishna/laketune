@@ -213,12 +213,13 @@ def collect_partition_stats(namespace, table_name, catalog_name="polaris"):
 
 
 def persist_partition_stats(partition_rows):
+    collected_at = datetime.now(timezone.utc)
     snapshot_record_ids = []
     for row in partition_rows:
         result = fetch_one(
             """
             INSERT INTO partition_health_snapshots (
-                table_id, iceberg_snapshot_id, partition_key, partition_spec_id,
+                collected_at, table_id, iceberg_snapshot_id, partition_key, partition_spec_id,
                 data_file_count, small_file_count, total_data_bytes, avg_file_size_bytes,
                 p50_file_size_bytes, p90_file_size_bytes, delete_file_count,
                 pos_delete_file_count, eq_delete_file_count, total_delete_bytes,
@@ -228,7 +229,7 @@ def persist_partition_stats(partition_rows):
                 rolling_queries_24h, rolling_writes_1h, rolling_net_new_bytes_24h,
                 size_histogram_json, schema_id_set, advisor_flags_json
             ) VALUES (
-                %(table_id)s, %(iceberg_snapshot_id)s, %(partition_key)s, %(partition_spec_id)s,
+                %(collected_at)s, %(table_id)s, %(iceberg_snapshot_id)s, %(partition_key)s, %(partition_spec_id)s,
                 %(data_file_count)s, %(small_file_count)s, %(total_data_bytes)s, %(avg_file_size_bytes)s,
                 %(p50_file_size_bytes)s, %(p90_file_size_bytes)s, %(delete_file_count)s,
                 %(pos_delete_file_count)s, %(eq_delete_file_count)s, %(total_delete_bytes)s,
@@ -244,6 +245,7 @@ def persist_partition_stats(partition_rows):
                 **row,
                 "size_histogram_json": json.dumps(row["size_histogram_json"]),
                 "schema_id_set": json.dumps(row["schema_id_set"]),
+                "collected_at": collected_at,
                 "advisor_flags_json": json.dumps(row["advisor_flags_json"]),
             },
         )
