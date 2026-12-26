@@ -34,6 +34,7 @@ class Settings:
     orphan_grace_hours: int
     toxiproxy_host: str
     toxiproxy_proxy_port: int
+    toxiproxy_api_port: int
 
     @property
     def postgres_dsn(self):
@@ -72,4 +73,5 @@ def load_settings():
         orphan_grace_hours=int(_env("ORPHAN_GRACE_HOURS", "72")),
         toxiproxy_host=_env("TOXIPROXY_HOST", "toxiproxy"),
         toxiproxy_proxy_port=int(_env("TOXIPROXY_PROXY_PORT", "18333")),
+        toxiproxy_api_port=int(_env("TOXIPROXY_API_PORT", "8474")),
     )
