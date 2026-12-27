@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from laketune.db import execute, fetch_all, fetch_one
 
@@ -26,7 +26,7 @@ def _cleanup(table_id):
 def test_stale_running_run_is_detectable_by_heartbeat_age():
     table_id = _make_synthetic_table()
     try:
-        stale_heartbeat = datetime.now(timezone.utc) - timedelta(seconds=STALE_HEARTBEAT_THRESHOLD_SECONDS + 60)
+        stale_heartbeat = datetime.now(UTC) - timedelta(seconds=STALE_HEARTBEAT_THRESHOLD_SECONDS + 60)
         execute(
             """
             INSERT INTO maintenance_runs (table_id, engine_name, phase, status, started_at, last_heartbeat_at)

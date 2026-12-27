@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 
 def _is_orphan_removal_safe(candidate_count, live_file_count, max_orphan_delete_ratio):
@@ -26,7 +26,7 @@ def test_blast_radius_cap_handles_zero_live_files_without_division_error():
 
 def test_grace_window_excludes_recent_files():
     grace_hours = 72
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     older_than_cutoff = now - timedelta(hours=grace_hours)
     recent_file_mtime = now - timedelta(hours=1)
     old_file_mtime = now - timedelta(hours=100)

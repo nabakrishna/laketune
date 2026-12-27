@@ -1,7 +1,11 @@
 import sys
 import types
 
-from laketune.decision.circuit_breaker import compute_ratio, compute_wa_ratio_for_table, evaluate_circuit
+from laketune.decision.circuit_breaker import (
+    compute_ratio,
+    compute_wa_ratio_for_table,
+    evaluate_circuit,
+)
 
 
 def test_compute_ratio_normal():
