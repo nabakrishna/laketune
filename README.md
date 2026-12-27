@@ -78,3 +78,6 @@ Compaction reduced data files from **559 → 4**. Timings below are uncached P50
   - Five end-to-end failure-injection tests under `tests/chaos/`.
   - Local security hardening (`127.0.0.1` port bindings, read-only Grafana Postgres role, secret rotation).
   - Historical `maintenance_runs` rows have `NULL` for `post_snapshot_id` and `write_amplification_ratio` until the next live compaction run.
+
+<br/>
+Copyright (c) 2026 Naba Krishna Hazarika. All rights reserved. See [LICENSE](LICENSE).
