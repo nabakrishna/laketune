@@ -96,6 +96,97 @@ def _seconds_since_last_write(table):
     return int((datetime.now(timezone.utc) - committed_at).total_seconds())
 
 
+def _persist_decisions(table_id, partition_rows, decisions):
+    from laketune.decision.cost_model import (
+        ensure_default_cost_model,
+        estimate_monthly_storage_savings_usd,
+        estimate_rewrite_cost_usd,
+        get_active_cost_model,
+    )
+
+    cost_model_version = ensure_default_cost_model()
+    model = get_active_cost_model()
+    partition_lookup = {
+        (p["partition_key"], p["partition_spec_id"]): p for p in partition_rows
+    }
+
+    for d in decisions:
+        key = (d["partition_key"], d["partition_spec_id"])
+        p = partition_lookup[key]
+        estimated_rewrite_bytes = p["total_data_bytes"]
+        estimated_cost = estimate_rewrite_cost_usd(estimated_rewrite_bytes, model)
+        estimated_savings = estimate_monthly_storage_savings_usd(estimated_rewrite_bytes, model)
+        priority_score = round(d["roi_score"] * max(estimated_rewrite_bytes, 0) / 1_000_000_000, 4)
+        decision_inputs_json = json.dumps(
+            {k: v for k, v in d.items() if k != "reason_codes"}, default=str
+        )
+        fetch_one(
+            """
+            INSERT INTO optimization_decisions (
+                snapshot_record_id, table_id, partition_key, partition_spec_id,
+                cost_model_version, policy_version, action, strategy, roi_score,
+                small_file_pressure, delete_bloat_score, manifest_bloat_score,
+                query_heat_score, churn_penalty, temp_spike_penalty,
+                estimated_rewrite_bytes, estimated_modeled_savings_usd, estimated_modeled_cost_usd,
+                priority_score, reason_codes, decision_inputs_json, is_dry_run
+            ) VALUES (
+                %(snapshot_record_id)s, %(table_id)s, %(partition_key)s, %(partition_spec_id)s,
+                %(cost_model_version)s, %(policy_version)s, %(action)s, %(strategy)s, %(roi_score)s,
+                %(small_file_pressure)s, %(delete_bloat_score)s, %(manifest_bloat_score)s,
+                %(query_heat_score)s, %(churn_penalty)s, %(temp_spike_penalty)s,
+                %(estimated_rewrite_bytes)s, %(estimated_modeled_savings_usd)s, %(estimated_modeled_cost_usd)s,
+                %(priority_score)s, %(reason_codes)s, %(decision_inputs_json)s, %(is_dry_run)s
+            )
+            RETURNING decision_id
+            """,
+            {
+                "snapshot_record_id": str(p["snapshot_record_id"]),
+                "table_id": str(table_id),
+                "partition_key": d["partition_key"],
+                "partition_spec_id": d["partition_spec_id"],
+                "cost_model_version": cost_model_version,
+                "policy_version": "frozen_v1",
+                "action": d["action"],
+                "strategy": d["strategy"],
+                "roi_score": d["roi_score"],
+                "small_file_pressure": d["small_file_pressure"],
+                "delete_bloat_score": d["delete_bloat_score"],
+                "manifest_bloat_score": d["manifest_bloat_score"],
+                "query_heat_score": d["query_heat_score"],
+                "churn_penalty": d["churn_penalty"],
+                "temp_spike_penalty": d["temp_spike_penalty"],
+                "estimated_rewrite_bytes": estimated_rewrite_bytes,
+                "estimated_modeled_savings_usd": estimated_savings,
+                "estimated_modeled_cost_usd": estimated_cost,
+                "priority_score": priority_score,
+                "reason_codes": json.dumps(d["reason_codes"]),
+                "decision_inputs_json": decision_inputs_json,
+                "is_dry_run": False,
+            },
+        )
+
+
+def _backfill_write_amplification(table_id, wa_ratio):
+    row = fetch_one(
+        """
+        SELECT run_id FROM maintenance_runs
+        WHERE table_id = %(t)s AND phase = 'FULL_PIPELINE'
+        ORDER BY started_at DESC LIMIT 1
+        """,
+        {"t": str(table_id)},
+    )
+    if row is None:
+        return
+    fetch_one(
+        """
+        UPDATE maintenance_runs SET write_amplification_ratio = %(ratio)s
+        WHERE run_id = %(run_id)s
+        RETURNING run_id
+        """,
+        {"ratio": wa_ratio, "run_id": str(row["run_id"])},
+    )
+
+
 def _insert_run_row(table_id, phase, status, **fields):
     values = {"table_id": str(table_id), "engine_name": "python-orchestrator", "phase": phase, "status": status}
     values.update(fields)
@@ -203,6 +294,7 @@ def run_for_table(namespace, table_name, catalog_name="polaris"):
         seconds_since_last_compact,
         seconds_since_last_write,
     )
+    _persist_decisions(table_id, partition_rows, decisions)
 
     to_compact = [d for d in decisions if d["action"] == "COMPACT"]
     if not to_compact:
@@ -320,6 +412,10 @@ def run_for_table(namespace, table_name, catalog_name="polaris"):
                 run_benchmark_suite(namespace, table_name, pipeline_run_id, "AFTER", catalog_name=catalog_name)
             except Exception as exc:
                 print(f"AFTER benchmark suite failed (non-fatal): {exc}", file=sys.stderr)
+            try:
+                _backfill_write_amplification(table_id, wa_ratio)
+            except Exception as exc:
+                print(f"write_amplification_ratio backfill failed (non-fatal): {exc}", file=sys.stderr)
 
         return {
             "table_id": str(table_id),
