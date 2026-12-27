@@ -1,10 +1,10 @@
 import json
 import time
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from laketune.config import load_settings
-from laketune.db import execute, fetch_one
+from laketune.db import fetch_one
 from laketune.ingestion.generator import _load_catalog
 
 SIZE_BUCKETS = [
@@ -33,7 +33,7 @@ def _percentile(sorted_sizes, pct):
 
 def _as_utc(dt):
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
+        return dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -71,10 +71,10 @@ def _table_level_stats(table):
         if matching:
             stats_ts = _as_utc(matching[0]["committed_at"])
             stats_staleness_hours = round(
-                (datetime.now(timezone.utc) - stats_ts).total_seconds() / 3600, 2
+                (datetime.now(UTC) - stats_ts).total_seconds() / 3600, 2
             )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     writes_1h = sum(
         1 for s in snapshots if (now - _as_utc(s["committed_at"])).total_seconds() <= 3600
     )
@@ -131,8 +131,8 @@ def collect_partition_stats(namespace, table_name, catalog_name="polaris"):
     current_snapshot_id = current_snapshot.snapshot_id if current_snapshot else None
     seconds_since_last_write = None
     if current_snapshot is not None:
-        committed_at = datetime.fromtimestamp(current_snapshot.timestamp_ms / 1000, tz=timezone.utc)
-        seconds_since_last_write = int((datetime.now(timezone.utc) - committed_at).total_seconds())
+        committed_at = datetime.fromtimestamp(current_snapshot.timestamp_ms / 1000, tz=UTC)
+        seconds_since_last_write = int((datetime.now(UTC) - committed_at).total_seconds())
 
     partition_field_names = [f.name for f in table.spec().fields]
 
@@ -213,7 +213,7 @@ def collect_partition_stats(namespace, table_name, catalog_name="polaris"):
 
 
 def persist_partition_stats(partition_rows):
-    collected_at = datetime.now(timezone.utc)
+    collected_at = datetime.now(UTC)
     snapshot_record_ids = []
     for row in partition_rows:
         result = fetch_one(

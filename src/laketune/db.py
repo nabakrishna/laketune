@@ -17,23 +17,20 @@ def get_connection():
 
 
 def fetch_one(sql, params=None):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, params or {})
-            return cur.fetchone()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params or {})
+        return cur.fetchone()
 
 
 def fetch_all(sql, params=None):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, params or {})
-            return cur.fetchall()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params or {})
+        return cur.fetchall()
 
 
 def execute(sql, params=None):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, params or {})
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params or {})
 
 
 def try_advisory_lock(table_id):

@@ -1,5 +1,4 @@
 import json
-from typing import Optional
 
 import typer
 
@@ -49,8 +48,8 @@ def benchmark(
     stage: str = "BEFORE",
     catalog_name: str = "polaris",
     toxiproxy: bool = False,
-    snapshot_id: Optional[int] = None,
-    run_id: Optional[str] = None,
+    snapshot_id: int | None = None,
+    run_id: str | None = None,
 ):
     if run_id is None:
         managed = fetch_one(

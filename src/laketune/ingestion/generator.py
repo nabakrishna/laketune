@@ -1,5 +1,5 @@
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pyarrow as pa
 from pyiceberg.catalog import load_catalog
@@ -70,7 +70,7 @@ def _load_catalog(settings):
 
 
 def _make_batch(start_order_id, row_count, skewed=True, start_ts=None):
-    base_ts = (start_ts or datetime.now(timezone.utc)).replace(tzinfo=None)
+    base_ts = (start_ts or datetime.now(UTC)).replace(tzinfo=None)
     order_ids = list(range(start_order_id, start_order_id + row_count))
     region_pool = REGIONS_SKEWED if skewed else sorted(set(REGIONS_SKEWED))
     regions = [random.choice(region_pool) for _ in order_ids]
