@@ -1,0 +1,549 @@
+{
+  "id": null,
+  "uid": "laketune-overview",
+  "title": "LakeTune Overview",
+  "tags": [
+    "laketune",
+    "iceberg",
+    "benchmark"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 3,
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Measurement Scope & Cost Disclaimer",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Cost & Latency Assumptions (`modeled_v1`):** Local SeaweedFS + Polaris timings do **not** reflect production cloud billing or SLAs. `MEASURED_LOCAL_DUCKDB` = uncached local SeaweedFS (`enable_external_file_cache = false`). `EMULATED_TTFB_LOCAL` = concurrent wall-clock through Toxiproxy (25 ms downstream RTT). `modeled_ttfb_penalty_ms` = **sequential ceiling** `(get + head) * 25 ms`, not concurrent wall-clock. Known properties: `cross_partition_filter` is retained (regressed +60.1% under 25 ms TTFB: 9 -> 13 ops); `manifest_bloat_score` floors near `0.51` once `metadata_json_count >= 51`; `files_pruned`, `delete_files_scanned`, `list`, and `head` are currently `0`; historical `post_snapshot_id` rows remain `NULL` until a new Spark run executes."
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Active Small Files",
+      "description": "Latest partition_health_snapshots per partition.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest AS ( SELECT DISTINCT ON (partition_key, partition_spec_id) small_file_count FROM partition_health_snapshots ORDER BY partition_key, partition_spec_id, collected_at DESC) SELECT COALESCE(SUM(small_file_count), 0)::float8 AS small_files FROM latest;"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Active Data Files",
+      "description": "Latest partition_health_snapshots per partition.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest AS ( SELECT DISTINCT ON (partition_key, partition_spec_id) data_file_count FROM partition_health_snapshots ORDER BY partition_key, partition_spec_id, collected_at DESC) SELECT COALESCE(SUM(data_file_count), 0)::float8 AS data_files FROM latest;"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Audits Passed",
+      "description": "Count of PASSED integrity_audits rows.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) FILTER (WHERE status = 'PASSED')::float8 AS passed FROM integrity_audits;"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Latest WA Ratio",
+      "description": "Most recent non-null write_amplification_ratio in maintenance_runs.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "noValue": "N/A"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT write_amplification_ratio::float8 AS latest_wa FROM maintenance_runs WHERE write_amplification_ratio IS NOT NULL ORDER BY started_at DESC LIMIT 1;"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Small File Bloat by Partition",
+      "description": "small_file_count over collected_at from partition_health_snapshots.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT collected_at AS \"time\", partition_key AS metric, small_file_count::float8 AS value FROM partition_health_snapshots WHERE $__timeFilter(collected_at) ORDER BY collected_at;"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Deletes, Manifests & Metadata JSON Over Time",
+      "description": "Sums delete files across partitions; uses MAX per timestamp for table-level manifest/metadata counts. metadata_json_count >= 51 puts a ~0.51 floor under manifest_bloat_score.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT collected_at AS \"time\", 'delete_files' AS metric, SUM(delete_file_count)::float8 AS value FROM partition_health_snapshots WHERE $__timeFilter(collected_at) GROUP BY collected_at UNION ALL SELECT collected_at AS \"time\", 'manifest_files' AS metric, MAX(manifest_file_count)::float8 AS value FROM partition_health_snapshots WHERE $__timeFilter(collected_at) GROUP BY collected_at UNION ALL SELECT collected_at AS \"time\", 'manifest_depth' AS metric, MAX(manifest_depth)::float8 AS value FROM partition_health_snapshots WHERE $__timeFilter(collected_at) GROUP BY collected_at UNION ALL SELECT collected_at AS \"time\", 'metadata_json_files' AS metric, MAX(metadata_json_count)::float8 AS value FROM partition_health_snapshots WHERE $__timeFilter(collected_at) GROUP BY collected_at ORDER BY 1;"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "ROI Optimization Decisions & Reason Codes (modeled_v1)",
+      "description": "Estimated cost/savings use modeled_v1 assumptions from cost_model_assumptions.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT decided_at, partition_key, action, COALESCE(strategy, 'NONE') AS strategy, roi_score::float8 AS roi_score, small_file_pressure::float8 AS small_file_pressure, delete_bloat_score::float8 AS delete_bloat_score, manifest_bloat_score::float8 AS manifest_bloat_score, query_heat_score::float8 AS query_heat_score, churn_penalty::float8 AS churn_penalty, temp_spike_penalty::float8 AS temp_spike_penalty, estimated_rewrite_bytes::float8 AS estimated_rewrite_bytes, estimated_modeled_cost_usd::float8 AS modeled_cost_usd, estimated_modeled_savings_usd::float8 AS modeled_monthly_savings_usd, cost_model_version, reason_codes::text AS reason_codes FROM optimization_decisions ORDER BY decided_at DESC, roi_score DESC LIMIT 50;"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Query P50 Latency: Before vs After (Local vs 25ms TTFB)",
+      "description": "Reads v_benchmark_deltas. Local = MEASURED_LOCAL_DUCKDB; 25ms TTFB = EMULATED_TTFB_LOCAL (concurrent wall-clock).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "query_and_mode",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT query_name || ' (' || CASE WHEN measurement_source = 'EMULATED_TTFB_LOCAL' THEN '25ms TTFB' ELSE 'Local' END || ')' AS query_and_mode, before_p50_ms::float8 AS before_p50_ms, after_p50_ms::float8 AS after_p50_ms FROM v_benchmark_deltas ORDER BY measurement_source, query_name;"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "barchart",
+      "title": "Query P50 Improvement % (+ Faster, - Regression)",
+      "description": "Reads v_benchmark_deltas. Negative value on cross_partition_filter (25ms TTFB) reflects real range-read regression (9 -> 13 ops).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "query_and_mode",
+        "showValue": "always"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT query_name || ' (' || CASE WHEN measurement_source = 'EMULATED_TTFB_LOCAL' THEN '25ms TTFB' ELSE 'Local' END || ')' AS query_and_mode, p50_improvement_pct::float8 AS p50_improvement_pct FROM v_benchmark_deltas ORDER BY measurement_source, query_name;"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Query Benchmarks: IO Ops, Mean Latency & Modeled Cost (modeled_v1)",
+      "description": "before_seq_ttfb_ceiling_ms / after_seq_ttfb_ceiling_ms are sequential ceilings ((get + head) * 25 ms), NOT wall-clock.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT b.query_name, b.measurement_source, b.cost_model_version, b.files_scanned AS before_files, a.files_scanned AS after_files, b.observed_s3_get_calls AS before_io_ops, a.observed_s3_get_calls AS after_io_ops, b.bytes_read AS before_bytes, a.bytes_read AS after_bytes, b.latency_mean_ms::float8 AS before_mean_ms, a.latency_mean_ms::float8 AS after_mean_ms, ROUND(((b.latency_mean_ms - a.latency_mean_ms) / NULLIF(b.latency_mean_ms, 0)) * 100.0, 1)::float8 AS mean_improvement_pct, b.modeled_ttfb_penalty_ms::float8 AS before_seq_ttfb_ceiling_ms, a.modeled_ttfb_penalty_ms::float8 AS after_seq_ttfb_ceiling_ms, b.modeled_cloud_api_cost_usd::float8 AS before_modeled_api_usd, a.modeled_cloud_api_cost_usd::float8 AS after_modeled_api_usd, b.run_id::text AS run_id FROM query_benchmarks b JOIN query_benchmarks a ON b.run_id = a.run_id AND b.query_name = a.query_name AND b.measurement_source = a.measurement_source AND b.stage = 'BEFORE' AND a.stage = 'AFTER' ORDER BY b.measurement_source, b.query_name;"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Maintenance Runs, Write Amplification & Snapshot Lineage",
+      "description": "Historical post_snapshot_id rows stay NULL until the next Spark compaction run.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 14,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT started_at, phase, status, engine_name, files_read, files_written, bytes_read, bytes_rewritten, write_amplification_ratio::float8 AS wa_ratio, orphan_files_removed, pre_snapshot_id::text AS pre_snapshot_id, post_snapshot_id::text AS post_snapshot_id, authority_check_passed, error_class FROM maintenance_runs ORDER BY started_at DESC LIMIT 25;"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Integrity Audits",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 40,
+        "w": 10,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT checked_at, status, pre_row_count, post_row_count, pre_snapshot_id::text AS pre_snapshot_id, post_snapshot_id::text AS post_snapshot_id FROM integrity_audits ORDER BY checked_at DESC LIMIT 10;"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Active Cost Model Assumptions (modeled_v1)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "laketune_postgres"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 44,
+        "w": 10,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "laketune_postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT model_version, provider_label, region_label, storage_usd_per_gb_month::float8 AS storage_gb_mo, list_usd_per_1000::float8 AS list_1k, get_usd_per_1000::float8 AS get_1k, put_usd_per_1000::float8 AS put_1k, head_usd_per_1000::float8 AS head_1k, compute_usd_per_gb_rewritten::float8 AS compute_gb, simulated_ttfb_ms_per_get::float8 AS ttfb_ms_get, is_active FROM cost_model_assumptions ORDER BY is_active DESC, effective_from DESC;"
+        }
+      ]
+    }
+  ]
+}
