@@ -1,0 +1,44 @@
+Copyright (c) 2026 Naba Krishna Hazarika. All rights reserved.
+
+LakeTune Proprietary License
+
+This repository and all original source code, scripts, configuration files,
+dashboard definitions, documentation, and related assets in LakeTune
+(collectively, the "Software") are the exclusive intellectual property of
+Naba Krishna Hazarika (the "Copyright Holder").
+
+1. Restrictions
+No permission is granted to any person or organization to copy, modify,
+merge, publish, distribute, sublicense, sell, rent, host, deploy in
+production, or create derivative works of the Software, in whole or in part,
+without prior written permission from the Copyright Holder.
+
+2. Permitted Viewing
+Viewing the Software where publicly hosted is permitted for personal reading,
+evaluation, and code review only. Such viewing rights, and any platform-level
+features permitted by the hosting service's terms of service, do not transfer
+ownership or grant any license to reuse, redistribute, or build upon the
+Software.
+
+3. Third-Party Components
+This license applies strictly to original work authored in LakeTune. It does
+not apply to third-party open-source software, container images, libraries,
+or dependencies referenced or orchestrated by the Software (including Apache
+Iceberg, Apache Spark, Apache Polaris, DuckDB, SeaweedFS, PostgreSQL,
+Prefect, Grafana, and Toxiproxy), each of which remains governed by its own
+respective license.
+
+4. No Warranty
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+
+5. Limitation of Liability
+IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE,
+ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+Permission Requests
+To request written permission for any use not expressly allowed above,
+contact the Copyright Holder via https://github.com/nabakrishna.
