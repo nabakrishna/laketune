@@ -3,13 +3,13 @@ import os
 import subprocess
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
+from laketune.benchmark.duckdb_harness import run_benchmark_suite
 from laketune.config import load_settings
 from laketune.db import fetch_all, fetch_one
 from laketune.decision import circuit_breaker, cost_model, roi_engine
 from laketune.executor import authority_check, disk_guard, locks
-from laketune.benchmark.duckdb_harness import run_benchmark_suite
 from laketune.ingestion.generator import _load_catalog
 
 SPARK_ENV_PASSTHROUGH = [
@@ -84,16 +84,16 @@ def _seconds_since_last_compact(table_id):
         return None
     finished_at = row["finished_at"]
     if finished_at.tzinfo is None:
-        finished_at = finished_at.replace(tzinfo=timezone.utc)
-    return int((datetime.now(timezone.utc) - finished_at).total_seconds())
+        finished_at = finished_at.replace(tzinfo=UTC)
+    return int((datetime.now(UTC) - finished_at).total_seconds())
 
 
 def _seconds_since_last_write(table):
     current_snapshot = table.current_snapshot()
     if current_snapshot is None:
         return None
-    committed_at = datetime.fromtimestamp(current_snapshot.timestamp_ms / 1000, tz=timezone.utc)
-    return int((datetime.now(timezone.utc) - committed_at).total_seconds())
+    committed_at = datetime.fromtimestamp(current_snapshot.timestamp_ms / 1000, tz=UTC)
+    return int((datetime.now(UTC) - committed_at).total_seconds())
 
 
 def _persist_decisions(table_id, partition_rows, decisions):
@@ -190,7 +190,7 @@ def _backfill_write_amplification(table_id, wa_ratio):
 def _insert_run_row(table_id, phase, status, **fields):
     values = {"table_id": str(table_id), "engine_name": "python-orchestrator", "phase": phase, "status": status}
     values.update(fields)
-    placeholders = ", ".join(f"%({k})s" for k in values.keys())
+    placeholders = ", ".join(f"%({k})s" for k in values)
     column_list = ", ".join(values.keys())
     row = fetch_one(
         f"INSERT INTO maintenance_runs ({column_list}) VALUES ({placeholders}) RETURNING run_id",
@@ -202,6 +202,7 @@ def _insert_run_row(table_id, phase, status, **fields):
 def _stop_orphaned_spark_container(container_name):
     subprocess.run(
         ["docker", "rm", "-f", container_name],
+        check=False,
         capture_output=True,
         text=True,
         timeout=60,
@@ -335,7 +336,7 @@ def run_for_table(namespace, table_name, catalog_name="polaris"):
             "PRECHECK",
             "SUCCEEDED",
             pre_snapshot_id=pre_snapshot_id,
-            finished_at=datetime.now(timezone.utc),
+            finished_at=datetime.now(UTC),
         )
 
         try:
@@ -380,6 +381,7 @@ def run_for_table(namespace, table_name, catalog_name="polaris"):
         try:
             result = subprocess.run(
                 command,
+                check=False,
                 env=spark_env,
                 capture_output=True,
                 text=True,
@@ -394,7 +396,7 @@ def run_for_table(namespace, table_name, catalog_name="polaris"):
                 pre_snapshot_id=pre_snapshot_id,
                 error_class="TimeoutExpired",
                 error_message=f"spark-compactor ({container_name}) exceeded {SPARK_RUN_TIMEOUT_SECONDS}s and was force-removed",
-                finished_at=datetime.now(timezone.utc),
+                finished_at=datetime.now(UTC),
             )
             return {
                 "table_id": str(table_id),

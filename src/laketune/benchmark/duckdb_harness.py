@@ -2,11 +2,12 @@ import hashlib
 import json
 import os
 import statistics
+import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import duckdb
 
@@ -136,7 +137,7 @@ def _connect(settings, use_toxiproxy=False):
 def _load_queries(namespace, table_name, snapshot_id=None):
     full_table = f"{CATALOG_ALIAS}.{namespace}.{table_name}"
     snapshot_clause = f" AT (VERSION => {int(snapshot_id)})" if snapshot_id is not None else ""
-    range_end = datetime.now(timezone.utc)
+    range_end = datetime.now(UTC)
     range_start = range_end - timedelta(days=7)
     with open(QUERIES_SQL_PATH) as f:
         template = f.read()
@@ -165,7 +166,7 @@ def _extract_profile_metrics(profile_json_path):
     try:
         with open(profile_json_path) as f:
             tree = json.load(f)
-    except Exception:
+    except (OSError, json.JSONDecodeError):
         return 0, 0, 0
 
     io = tree.get("io") or {}
@@ -199,9 +200,8 @@ def _percentile(sorted_values, pct):
 
 
 def _run_single_query(con, sql):
-    profile_file = tempfile.NamedTemporaryFile(suffix=".json", delete=False)
-    profile_path = profile_file.name
-    profile_file.close()
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as profile_file:
+        profile_path = profile_file.name
     try:
         con.execute("PRAGMA enable_profiling = 'json'")
         con.execute(f"PRAGMA profiling_output = '{profile_path}'")
@@ -216,8 +216,8 @@ def _run_single_query(con, sql):
     finally:
         try:
             con.execute("PRAGMA disable_profiling")
-        except Exception:
-            pass
+        except duckdb.Error as exc:
+            print(f"PRAGMA disable_profiling failed during cleanup: {exc}", file=sys.stderr)
         if os.path.exists(profile_path):
             os.remove(profile_path)
 
