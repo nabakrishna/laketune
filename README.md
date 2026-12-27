@@ -80,4 +80,10 @@ Compaction reduced data files from **559 → 4**. Timings below are uncached P50
   - Historical `maintenance_runs` rows have `NULL` for `post_snapshot_id` and `write_amplification_ratio` until the next live compaction run.
 
 <br/>
-Copyright (c) 2026 Naba Krishna Hazarika. All rights reserved. See [LICENSE](LICENSE).
+
+---
+
+<p align="center">
+Copyright © 2026 Naba Krishna Hazarika. All rights reserved.
+See <a href="LICENSE">LICENSE</a>.
+</p>
