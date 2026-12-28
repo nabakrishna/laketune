@@ -1,6 +1,4 @@
-mkdir -p ~/laketune && cd ~/laketune
-mkdir -p infra/{postgres,polaris,seaweedfs,toxiproxy,grafana/provisioning/datasources,grafana/provisioning/dashboards,grafana/dashboards} src/laketune/{ingestion,collector,decision,executor,benchmark,flows} spark_jobs tests/{unit,chaos} .github/workflows
-cat <<'EOF' > .gitignore
+
 .env
 .env.*
 !.env.example
@@ -23,7 +21,7 @@ logs/
 .DS_Store
 .vscode/
 .idea/
-EOF
+
 pwd && ls -lainfra/seaweedfs/s3-config.json
 
 infra/seaweedfs/s3-config.json
